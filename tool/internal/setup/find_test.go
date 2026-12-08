@@ -5,6 +5,7 @@ package setup
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -565,8 +566,8 @@ go: module example.com missing
 			},
 		},
 		{
-			// go test reports a test setup failure on stdout, so the error
-			// must carry it.
+			// go test reports a test setup failure on stdout, so it must
+			// reach the user.
 			name:       "returns stdout of a failed build",
 			subcommand: "test",
 			buildPlan: `
@@ -693,20 +694,36 @@ echo nothing useful
 				subcommand = "build"
 			}
 			readStdout := captureStdout(t)
+			readStderr := captureStderr(t)
 			buildPlan, err := listBuildPlan(t.Context(), subcommand, tt.args)
-			assert.Empty(t, readStdout())
 			if tt.wantErr {
-				require.Error(t, err)
-				if tt.buildPlan != "" {
-					assert.Contains(t, err.Error(), strings.TrimSpace(tt.buildPlan))
-				}
-				assert.Contains(t, err.Error(), tt.stdout)
+				var codeErr *ExitCodeError
+				require.ErrorAs(t, err, &codeErr)
+				assert.Equal(t, 1, codeErr.Code)
+				assert.Equal(t, 1, strings.Count(readStderr(), strings.TrimSpace(tt.buildPlan)))
+				assert.Equal(t, strings.TrimSpace(tt.stdout), strings.TrimSpace(readStdout()))
 			} else {
 				require.NoError(t, err)
+				assert.Empty(t, readStdout())
 				assert.Equal(t, tt.expected, buildPlan)
 			}
 		})
 	}
+}
+
+func TestListBuildPlan_GoDoesNotStart(t *testing.T) {
+	oldExec := execCommandContext
+	t.Cleanup(func() { execCommandContext = oldExec })
+	t.Setenv(util.EnvOtelcWorkDir, t.TempDir())
+	require.NoError(t, os.MkdirAll(util.GetBuildTempDir(), 0o755))
+	execCommandContext = func(ctx context.Context, _ string, args ...string) *exec.Cmd {
+		return exec.CommandContext(ctx, filepath.Join(t.TempDir(), "missing-go"), args...)
+	}
+
+	_, err := listBuildPlan(t.Context(), subcmdBuild, []string{"./..."})
+	require.ErrorContains(t, err, "failed to run build plan")
+	_, isCode := errors.AsType[*ExitCodeError](err)
+	assert.False(t, isCode)
 }
 
 func TestDisableJSONOutput(t *testing.T) {

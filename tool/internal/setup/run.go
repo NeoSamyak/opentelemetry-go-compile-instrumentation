@@ -10,7 +10,7 @@ import (
 	"strconv"
 )
 
-// ExitCodeError reports that the go command of `otelc go run` exited with the
+// ExitCodeError reports that the go command of `otelc go` exited with the
 // non-zero status Code. The go command has already reported why, a build error
 // or the exit status of the program, so otelc exits with Code and adds nothing.
 type ExitCodeError struct {
@@ -53,7 +53,10 @@ func goSubcommand(args []string) (string, []string) {
 // waits the same way: the command does not inherit the cancellation of ctx, so
 // the program can shut down and the go.mod restore still runs after it.
 func runProgram(ctx context.Context, env, args []string) error {
-	err := runBuildCmd(context.WithoutCancel(ctx), env, args...)
+	return exitCodeError(runBuildCmd(context.WithoutCancel(ctx), env, args...))
+}
+
+func exitCodeError(err error) error {
 	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok && exitErr.ExitCode() > 0 {
 		return &ExitCodeError{Code: exitErr.ExitCode()}
 	}

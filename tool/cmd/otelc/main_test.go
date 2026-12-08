@@ -681,6 +681,8 @@ func TestExit(t *testing.T) {
 	switch os.Getenv("OTELC_TEST_EXIT") {
 	case "go run":
 		exit(ex.Wrapf(&setup.ExitCodeError{Code: 3}, "running the program"))
+	case "go build":
+		exit(ex.Join(&setup.ExitCodeError{Code: 2}, nil))
 	case "other":
 		exit(ex.New("setup failed"))
 	}
@@ -693,6 +695,7 @@ func TestExit(t *testing.T) {
 		output string
 	}{
 		{mode: "go run", code: 3},
+		{mode: "go build", code: 2},
 		{mode: "other", code: 1, output: "setup failed"},
 	} {
 		t.Run(tt.mode, func(t *testing.T) {
@@ -704,7 +707,7 @@ func TestExit(t *testing.T) {
 			require.ErrorAs(t, err, &exitErr)
 			assert.Equal(t, tt.code, exitErr.ExitCode())
 			if tt.output == "" {
-				assert.Empty(t, string(out), "go run has already reported the failure")
+				assert.Empty(t, string(out), "the go command has already reported the failure")
 			} else {
 				assert.Contains(t, string(out), tt.output)
 			}

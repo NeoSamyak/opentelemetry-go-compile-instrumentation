@@ -164,6 +164,34 @@ func TestBuildWithToolexec_Run(t *testing.T) {
 	})
 }
 
+func TestBuildWithToolexec_ExitStatus(t *testing.T) {
+	for _, subcommand := range []string{subcmdBuild, subcmdInstall, subcmdTest} {
+		t.Run(subcommand, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Chdir(dir)
+			t.Setenv(util.EnvOtelcWorkDir, dir)
+			require.NoError(t, os.MkdirAll(util.GetBuildTempDir(), 0o755))
+			exitErr := exitStatus2(t)
+			stubRunBuildCmd(t, func(context.Context, []string, ...string) error {
+				return ex.Wrapf(exitErr, "failed to run command")
+			})
+
+			cmd := &cli.Command{
+				Name:            "go",
+				SkipFlagParsing: true,
+				Action: func(ctx context.Context, c *cli.Command) error {
+					return buildWithToolexec(ctx, c, false)
+				},
+			}
+			err := cmd.Run(t.Context(), []string{"go", subcommand, "."})
+
+			var codeErr *ExitCodeError
+			require.ErrorAs(t, err, &codeErr)
+			assert.Equal(t, 2, codeErr.Code)
+		})
+	}
+}
+
 // TestSetup_RunPlansEquivalentBuild checks the build plan dry run of
 // `otelc go run`: it is the go build of the same package with the same build
 // flags, without -exec and without the program's arguments.
@@ -214,11 +242,8 @@ func TestSetup_RunPlansEquivalentBuild(t *testing.T) {
 			}
 
 			cmd := &cli.Command{Name: "go", SkipFlagParsing: true, Action: Setup}
-			require.ErrorContains(
-				t,
-				cmd.Run(t.Context(), append([]string{"go"}, tt.args...)),
-				"failed to run build plan",
-			)
+			var codeErr *ExitCodeError
+			require.ErrorAs(t, cmd.Run(t.Context(), append([]string{"go"}, tt.args...)), &codeErr)
 			assert.Equal(t, tt.want, got)
 		})
 	}

@@ -6,6 +6,7 @@ package setup
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -141,6 +142,11 @@ func listBuildPlan(ctx context.Context, subcommand string, cmdArgs []string) ([]
 	if err != nil {
 		// Read the build plan log to see what went wrong
 		logContent, _ := os.ReadFile(util.GetBuildTemp(buildPlanLogName))
+		if codeErr, ok := errors.AsType[*ExitCodeError](exitCodeError(err)); ok {
+			_, _ = os.Stderr.Write(logContent)
+			_, _ = os.Stdout.Write(stdout.Bytes())
+			return nil, codeErr
+		}
 		return nil, ex.Wrapf(err, "failed to run build plan: \n%s%s", string(logContent), stdout.String())
 	}
 

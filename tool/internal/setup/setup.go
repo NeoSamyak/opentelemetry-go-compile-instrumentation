@@ -272,6 +272,9 @@ func loadBuildPackages(
 	}
 
 	if len(allPkgs) == 0 {
+		if _, planErr := findDeps(ctx, subcommand, args); planErr != nil {
+			return nil, nil, planErr
+		}
 		return nil, nil, ex.New("no valid packages found in build targets")
 	}
 
@@ -1059,7 +1062,7 @@ func buildWithToolexec(ctx context.Context, cmd *cli.Command, vendored bool, ext
 	if subcommand == subcmdRun {
 		return runProgram(ctx, env, newArgs)
 	}
-	return runBuildCmd(ctx, env, newArgs...)
+	return exitCodeError(runBuildCmd(ctx, env, newArgs...))
 }
 
 func GoBuild(ctx context.Context, cmd *cli.Command) (err error) {

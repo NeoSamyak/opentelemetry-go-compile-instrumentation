@@ -1679,9 +1679,12 @@ func TestPinLocked_ImportCycleRoot(t *testing.T) {
 			mustWriteFile(t, filepath.Join(root, "a", "a.go"), "package a\n\nimport _ \"example.com/app/b\"\n")
 			mustWriteFile(t, filepath.Join(root, "b", "b.go"), "package b\n\nimport _ \"example.com/app/a\"\n")
 
+			readStderr := captureStderr(t)
 			_, err := pinLocked(t.Context(), PinOptions{Prune: true, Args: []string{"./a"}})
 			if tt.wantErr != "" {
-				require.ErrorContains(t, err, tt.wantErr)
+				var codeErr *ExitCodeError
+				require.ErrorAs(t, err, &codeErr)
+				assert.Contains(t, readStderr(), tt.wantErr)
 				assert.NoFileExists(t, toolFile)
 				return
 			}
